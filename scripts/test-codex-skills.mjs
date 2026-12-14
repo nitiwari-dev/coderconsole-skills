@@ -12,12 +12,6 @@ const installerPath = join(repoRoot, 'scripts/install-coderconsole-skill.sh');
 const manifestText = readFileSync(join(repoRoot, 'skills/manifest.conf'), 'utf8');
 const tests = [
   {
-    skill: 'coderconsole-architecture-sketcher', script: 'architecture-sketcher', output: 'diagram.mmd',
-    files: { 'spec.json': JSON.stringify({ nodes: [{ id: 'api', label: 'API' }, { id: 'db', label: 'Database' }], edges: [{ from: 'api', to: 'db' }] }) },
-    prompt: 'Create a Mermaid architecture diagram from spec.json and save it as diagram.mmd. Use the bundled script. Do not invent components.',
-    verify: (dir) => assert.match(read(dir, 'diagram.mmd'), /flowchart LR[\s\S]*api --> db/),
-  },
-  {
     skill: 'coderconsole-base64', script: 'base64', output: 'encoded.b64',
     files: { 'input.txt': 'sanity check' },
     prompt: 'Encode input.txt to encoded.b64 using the bundled script. Keep the payload out of your response.',
@@ -41,12 +35,6 @@ const tests = [
       assert.match(read(dir, 'changes.txt'), /- 2: old/);
       assert.match(read(dir, 'changes.txt'), /\+ 2: new/);
     },
-  },
-  {
-    skill: 'coderconsole-focus', script: 'focus', output: 'focus-plan.md',
-    files: { 'tasks.txt': 'Inspect the failing workflow\nDocument the fix\n' },
-    prompt: 'Turn tasks.txt into a focus plan with 25-minute sessions and 5-minute breaks. Save it as focus-plan.md with the bundled script. Do not claim to start a timer.',
-    verify: (dir) => assert.match(read(dir, 'focus-plan.md'), /Focus 1 · 25 minutes/),
   },
   {
     skill: 'coderconsole-hash', script: 'hash', output: 'digest.txt',

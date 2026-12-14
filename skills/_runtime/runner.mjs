@@ -5,11 +5,9 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 
 const usage = {
-  architecture: 'architecture --input <spec.json> --output <diagram.mmd>',
   color: 'color --value <hex|rgb(...)|hsl(...)> [--format hex|rgb|hsl]',
   cron: 'cron --expression "*/15 * * * *" [--count 5]',
   diff: 'diff --left <file> --right <file> [--output <diff.txt> | --stdout]',
-  focus: 'focus --input <tasks.txt> --output <plan.md> [--focus-minutes 25] [--break-minutes 5]',
   hash: 'hash --input <file> --algorithm sha256|sha384|sha512 [--output <digest.txt> | --stdout]',
   html: 'html encode|decode --input <file> --output <file>',
   json: 'json format|minify|validate --input <file> [--output <file> | --stdout]',
@@ -26,7 +24,7 @@ const usage = {
   yaml: 'yaml yaml-to-json|json-to-yaml --input <file> --output <file>',
 };
 const executableNames = {
-  architecture: 'architecture-sketcher.mjs', color: 'color.mjs', cron: 'cron.mjs', diff: 'diff.mjs', focus: 'focus.mjs',
+  color: 'color.mjs', cron: 'cron.mjs', diff: 'diff.mjs',
   hash: 'hash.mjs', html: 'html-entities.mjs', json: 'json.mjs', 'json-diff': 'json-diff.mjs', 'json-model': 'json-to-model.mjs',
   jwt: 'jwt.mjs', markdown: 'markdown.mjs', scrub: 'privacy-scrubber.mjs', regex: 'regex.mjs', sql: 'sql.mjs',
   timestamp: 'timestamp.mjs', url: 'url.mjs', uuid: 'uuid.mjs', yaml: 'yaml-json.mjs',

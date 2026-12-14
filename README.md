@@ -54,11 +54,13 @@ curl -fsSL https://coderconsole.com/skills/install.sh | sh -s -- --agent antigra
 
 These commands install all available skills. To install only one, replace `all` with its skill name, such as `--skill coderconsole-base64`. To install a few selected skills, repeat the option, for example `--skill coderconsole-base64 --skill coderconsole-json`. See [available tools](#available-tools) for the skill names. After installation, restart or refresh your coding agent to load the skills.
 
-The installer uses the latest contents from the `main` branch by default. To pin an install to a release, add `--ref` with the release tag:
+The installer uses the latest contents from the `main` branch by default. To update, rerun the same install command; skills are not updated automatically. To pin an install to a release, add `--ref` with a version tag:
 
 ```sh
 curl -fsSL https://coderconsole.com/skills/install.sh | sh -s -- --agent codex --scope project --skill all --ref v1.0.0
 ```
+
+See [version history](VERSIONS.md) for tagged releases. Removing a skill from this collection does not remove copies already installed on your machine; delete retired skill folders from the relevant agent's skills directory if you no longer need them.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for instructions on adding or updating a skill.
 
@@ -77,12 +79,10 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for instructions on adding or updating a 
 
 | Tool | What it does | Skill name |
 | --- | --- | --- |
-| Architecture sketcher | Creates a software architecture diagram from a system description or repository evidence. | `coderconsole-architecture-sketcher` |
 | Base64 | Encodes or decodes UTF-8 text and files. | `coderconsole-base64` |
 | Color converter | Converts between HEX, RGB, and HSL color values. | `coderconsole-color` |
 | Cron helper | Validates five-field cron expressions and explains upcoming run times. | `coderconsole-cron` |
 | Text diff | Compares two text or code files. | `coderconsole-diff` |
-| Focus workspace | Supports focused work sessions with a timer and planning prompts. | `coderconsole-focus` |
 | Hash generator | Generates SHA-256, SHA-384, and SHA-512 digests. | `coderconsole-hash` |
 | HTML entities | Encodes or decodes HTML entities. | `coderconsole-html-entities` |
 | JSON formatter | Formats, minifies, or validates JSON. | `coderconsole-json` |
