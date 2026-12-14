@@ -1,0 +1,23 @@
+VERSIONS.md
+  s_b9b6f6bec2d050::t_c20eeb9e18a6a9 1-7
+skills/_runtime/runner.mjs
+  s_b9b6f6bec2d050::t_c20eeb9e18a6a9 27
+README.md
+  s_b9b6f6bec2d050::t_c20eeb9e18a6a9 57,63-64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "3a94e1c381c536fb7b5ba5c415b9e2dddf783f15",
+  "prompts": {},
+  "sessions": {
+    "s_b9b6f6bec2d050": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27384-431e-7c82-97b6-dc7384a3cf36",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Nitesh Tiwari <nitiwari.dev@gmail.com>"
+    }
+  }
+}
