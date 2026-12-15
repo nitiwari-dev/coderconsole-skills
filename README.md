@@ -98,7 +98,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for instructions on adding or updating a 
 | UUID generator | Generates UUID v4 or v7 values; use the browser tool to validate UUID text. | `coderconsole-uuid` |
 | YAML ↔ JSON | Converts common YAML and JSON data. | `coderconsole-yaml-json` |
 
-Installing requires `sh` and `curl`; running a skill's bundled script requires Node.js. Each skill's `SKILL.md` documents its command and parameters. File-based operations write to a new output path; inline tools such as color, cron, timestamp, and UUID print results directly. Some file-based commands also support `--stdout` when requested.
+Installing requires `sh` and `curl`; running a skill's bundled script requires Node.js. Each skill's `SKILL.md` documents its workflow and any bundled commands. File-based operations write to a new output path; inline tools such as color, cron, timestamp, and UUID print results directly. Some file-based commands also support `--stdout` when requested.
 
 ## Privacy
 
