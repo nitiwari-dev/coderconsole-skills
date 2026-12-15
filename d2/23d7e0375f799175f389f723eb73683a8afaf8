@@ -1,0 +1,81 @@
+skills/coderconsole-json-to-model/SKILL.md
+  s_b9b6f6bec2d050::t_e979a23d20a222 8
+  s_b9b6f6bec2d050::t_e8ed20e313b843 12
+.gitignore
+  h_c682f53ace2a7e 3
+evals/README.md
+  s_b9b6f6bec2d050::t_d56ddb4162cc99 1-24
+evals/results.jsonl
+  s_b9b6f6bec2d050::t_186ebd4b80d99f 3
+  s_b9b6f6bec2d050::t_1088bc9e75114e 4-7
+  s_b9b6f6bec2d050::t_6d5d7c1c91c967 8
+  s_b9b6f6bec2d050::t_2c7d2e3c7bb7ee 1-2
+skills/coderconsole-privacy-scrubber/SKILL.md
+  s_b9b6f6bec2d050::t_e8ed20e313b843 12
+README.md
+  s_b9b6f6bec2d050::t_68bcd773c748b7 101
+skills/coderconsole-jwt/SKILL.md
+  s_b9b6f6bec2d050::t_e8a6e68d29f950 8
+  s_b9b6f6bec2d050::t_e8ed20e313b843 12
+  s_b9b6f6bec2d050::t_0adff7dc5308d3 3
+skills/coderconsole-hash/SKILL.md
+  s_b9b6f6bec2d050::t_e8ed20e313b843 12
+skills/coderconsole-diff/SKILL.md
+  s_b9b6f6bec2d050::t_e8ed20e313b843 12
+  s_b9b6f6bec2d050::t_e979a23d20a222 8
+skills/coderconsole-html-entities/SKILL.md
+  s_b9b6f6bec2d050::t_e979a23d20a222 10-11
+  s_b9b6f6bec2d050::t_e8ed20e313b843 14
+skills/coderconsole-sql/SKILL.md
+  s_b9b6f6bec2d050::t_e8ed20e313b843 12
+skills/coderconsole-json/SKILL.md
+  s_b9b6f6bec2d050::t_e979a23d20a222 8
+  s_b9b6f6bec2d050::t_e8ed20e313b843 12
+skills/coderconsole-yaml-json/SKILL.md
+  s_b9b6f6bec2d050::t_e8ed20e313b843 12
+skills/coderconsole-json-diff/SKILL.md
+  s_b9b6f6bec2d050::t_e8ed20e313b843 12
+  s_b9b6f6bec2d050::t_e979a23d20a222 8
+scripts/benchmark-skill-scripts.mjs
+  s_b9b6f6bec2d050::t_07ad36695d2781 1-135
+skills/coderconsole-url/SKILL.md
+  s_b9b6f6bec2d050::t_0adff7dc5308d3 8
+  s_b9b6f6bec2d050::t_e8ed20e313b843 12
+scripts/test-codex-skills.mjs
+  s_b9b6f6bec2d050::t_2cb8708186ef49 8,228,234,237,253,260,281,283,285,296-298
+  s_b9b6f6bec2d050::t_9ea008839bb192 147-170,261,268,299,305
+  s_b9b6f6bec2d050::t_7233db58a025f5 244
+  s_b9b6f6bec2d050::t_bcf55289429fe5 5,212-214,238,262-267,269,280,284,287,291-293,300-304,306-323
+  s_b9b6f6bec2d050::t_0b8e3920a2f197 22-25,222-223,243,245-246,277
+  s_b9b6f6bec2d050::t_d56ddb4162cc99 184
+  s_b9b6f6bec2d050::t_362da37b5f3db0 294-295
+  s_b9b6f6bec2d050::t_7d3072d034264c 21
+skills/coderconsole-regex/SKILL.md
+  s_b9b6f6bec2d050::t_e8ed20e313b843 12
+skills/coderconsole-markdown/SKILL.md
+  s_b9b6f6bec2d050::t_e8ed20e313b843 12
+skills/coderconsole-base64/SKILL.md
+  s_b9b6f6bec2d050::t_e979a23d20a222 8,12-13,20-21,23
+  s_b9b6f6bec2d050::t_0adff7dc5308d3 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "d223d7e0375f799175f389f723eb73683a8afaf8",
+  "prompts": {},
+  "humans": {
+    "h_c682f53ace2a7e": {
+      "author": "Nitesh Tiwari <nitiwari.dev@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_b9b6f6bec2d050": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27384-431e-7c82-97b6-dc7384a3cf36",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Nitesh Tiwari <nitiwari.dev@gmail.com>"
+    }
+  }
+}
