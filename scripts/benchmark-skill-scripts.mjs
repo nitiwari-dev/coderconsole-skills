@@ -62,7 +62,7 @@ function parseArgs(args) {
 const options = parseArgs(process.argv.slice(2));
 if (options.help) {
   console.log('Usage: node scripts/benchmark-skill-scripts.mjs [--skill <skill-id>]');
-  console.log('Times bundled local scripts on small synthetic inputs. Does not start Codex.');
+  console.log('Times bundled local scripts on small synthetic inputs. Does not start an agent.');
   process.exit(0);
 }
 if (options.skill && !cases.some(({ skill }) => skill === options.skill)) {

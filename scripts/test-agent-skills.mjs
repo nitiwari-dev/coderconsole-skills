@@ -21,7 +21,7 @@ const tests = [
   {
     skill: 'coderconsole-base64', script: null,
     prompt: 'Encode the inline text coderconsole to Base64. Return only the encoded value.',
-    verify: (dir) => assert.match(read(dir, 'codex-response.txt'), /Y29kZXJjb25zb2xl/),
+    verify: (dir) => assert.match(read(dir, 'agent-response.txt'), /Y29kZXJjb25zb2xl/),
   },
   {
     skill: 'coderconsole-color', script: 'color', output: 'color.txt',
@@ -169,9 +169,10 @@ function summarizeTrace(trace, script) {
 }
 
 function parseArgs(args) {
-  const result = { skill: null, list: false };
+  const result = { agent: 'codex', skill: null, list: false };
   for (let index = 0; index < args.length; index += 1) {
     if (args[index] === '--list') result.list = true;
+    else if (args[index] === '--agent' && args[index + 1]) result.agent = args[++index];
     else if (args[index] === '--skill' && args[index + 1]) result.skill = args[++index];
     else if (args[index] === '--help' || args[index] === '-h') result.help = true;
     else throw new Error(`Unknown or incomplete option: ${args[index]}`);
@@ -180,43 +181,45 @@ function parseArgs(args) {
 }
 
 function usage() {
-  console.log('Usage: node scripts/test-codex-skills.mjs [--list] [--skill <skill-id>]');
-  console.log('Runs one Codex prompt per selected skill, verifies output, reports latency, and appends a record to evals/results.jsonl.');
+  console.log('Usage: node scripts/test-agent-skills.mjs [--agent codex|claude|antigravity] [--list] [--skill <skill-id>]');
+  console.log('Runs one agent prompt per selected skill, verifies output, reports latency, and appends a record to evals/results.jsonl.');
 }
 
 const options = parseArgs(process.argv.slice(2));
-if (manifestText.includes('test-codex-skills.mjs')) {
-  throw new Error('Repo-level Codex smoke test must stay out of skills/manifest.conf.');
+if (manifestText.includes('test-agent-skills.mjs')) {
+  throw new Error('Repo-level agent smoke test must stay out of skills/manifest.conf.');
 }
 if (options.help) {
   usage();
   process.exit(0);
 }
+if (!['codex', 'claude', 'antigravity'].includes(options.agent)) throw new Error(`Unsupported agent: ${options.agent}`);
 if (options.list) {
   tests.forEach(({ skill }) => console.log(skill));
   process.exit(0);
 }
 if (options.skill && !tests.some(({ skill }) => skill === options.skill)) {
   usage();
-  throw new Error(`No Codex sanity example exists for ${options.skill}`);
+  throw new Error(`No agent sanity example exists for ${options.skill}`);
 }
 
 const selectedTests = options.skill ? tests.filter(({ skill }) => skill === options.skill) : tests;
-const codexVersion = spawnSync('codex', ['--version'], { encoding: 'utf8' });
-if (codexVersion.error || codexVersion.status !== 0) {
-  throw new Error('Codex CLI is required. Install it, sign in, then rerun this script.');
-}
+const agentCommands = { codex: 'codex', claude: 'claude', antigravity: 'agy' };
+const agentCommand = process.env.CODERCONSOLE_AGENT_COMMAND || agentCommands[options.agent];
+const agentVersion = spawnSync(agentCommand, ['--version'], { encoding: 'utf8' });
+if (agentVersion.error || agentVersion.status !== 0) throw new Error(`${options.agent} CLI is required (${agentCommand}). Install it, sign in, then rerun this script.`);
 
-const runRoot = mkdtempSync(join(tmpdir(), 'coderconsole-codex-skills-'));
+const runRoot = mkdtempSync(join(tmpdir(), `coderconsole-${options.agent}-skills-`));
 const failures = [];
 const caseResults = [];
 const runStartedAt = new Date();
 const runStartedMs = performance.now();
-const timeoutMs = Number(process.env.CODEX_SKILL_TEST_TIMEOUT_MS || 180000);
-if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1000) throw new Error('CODEX_SKILL_TEST_TIMEOUT_MS must be an integer of at least 1000.');
+const timeoutMs = Number(process.env.CODERCONSOLE_SKILL_TEST_TIMEOUT_MS || 180000);
+if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1000) throw new Error('CODERCONSOLE_SKILL_TEST_TIMEOUT_MS must be an integer of at least 1000.');
+const selectedModel = process.env[`CODERCONSOLE_${options.agent.toUpperCase()}_MODEL`];
 
-console.log(`Codex ${codexVersion.stdout.trim()}`);
-console.log(`Running ${selectedTests.length} prompt(s); this uses your configured Codex account and model.`);
+console.log(`${options.agent} ${agentVersion.stdout.trim()}`);
+console.log(`Running ${selectedTests.length} prompt(s); this uses your configured ${options.agent} account and model.`);
 console.log(`Artifacts and traces will be kept in ${runRoot}`);
 
 for (const [testIndex, testCase] of selectedTests.entries()) {
@@ -226,7 +229,7 @@ for (const [testIndex, testCase] of selectedTests.entries()) {
 
   console.log(`RUN  ${testCase.skill}`);
   const installStarted = performance.now();
-  const install = spawnSync('sh', [installerPath, '--agent', 'codex', '--scope', 'project', '--skill', testCase.skill], {
+  const install = spawnSync('sh', [installerPath, '--agent', options.agent, '--scope', 'project', '--skill', testCase.skill], {
     cwd: testDir,
     encoding: 'utf8',
     timeout: 30000,
@@ -235,66 +238,81 @@ for (const [testIndex, testCase] of selectedTests.entries()) {
   if (install.error || install.status !== 0) {
     failures.push(`${testCase.skill}: local skill install failed: ${install.stderr || install.error?.message || install.status}`);
     console.error(`FAIL ${testCase.skill}: local skill install failed (installer ${(installMs / 1000).toFixed(2)}s)`);
-    caseResults.push({ skill: testCase.skill, mode: testCase.script ? 'file-script' : 'inline-direct', status: 'install-failed', installMs: Math.round(installMs), codexMs: null });
+    caseResults.push({ skill: testCase.skill, mode: testCase.script ? 'file-script' : 'inline-direct', status: 'install-failed', installMs: Math.round(installMs), agentMs: null });
     continue;
   }
 
-  const responsePath = join(testDir, 'codex-response.txt');
+  const responsePath = join(testDir, 'agent-response.txt');
   const executionInstruction = testCase.script
     ? "Run the documented command exactly once; do not inspect skill or runtime source, run --help, use git, or inspect the generated output in this temporary project. The test harness verifies the output. If the command fails, stop and report the error. Write only inside this temporary project."
     : 'Answer directly; do not invoke a shell or create files.';
-  const prompt = `Use $${testCase.skill}. ${testCase.prompt} ${executionInstruction}`;
-  const codexArgs = [
-    'exec', '--ephemeral', '--skip-git-repo-check', '--sandbox', 'workspace-write',
-    '--cd', testDir, '--output-last-message', responsePath, '--json', prompt,
-  ];
-  if (process.env.CODEX_SKILL_TEST_MODEL) codexArgs.splice(1, 0, '--model', process.env.CODEX_SKILL_TEST_MODEL);
+  const skillInvocation = options.agent === 'codex' ? `$${testCase.skill}` : `/${testCase.skill}`;
+  const prompt = `Use the installed ${testCase.skill} skill (${skillInvocation}). ${testCase.prompt} ${executionInstruction}`;
+  const agentArgs = options.agent === 'codex'
+    ? ['exec', '--ephemeral', '--skip-git-repo-check', '--sandbox', 'workspace-write', '--cd', testDir, '--output-last-message', responsePath, '--json', prompt]
+    : options.agent === 'claude'
+      ? ['-p', '--output-format', 'json', '--permission-mode', 'dontAsk', '--allowedTools', 'Bash(node *)', 'Read', 'Write', '--max-turns', '5', prompt]
+      : ['-p', prompt, '--output-format', 'json', '--sandbox'];
+  if (selectedModel) {
+    const modelFlagIndex = options.agent === 'codex' ? 1 : agentArgs.length;
+    agentArgs.splice(modelFlagIndex, 0, '--model', selectedModel);
+  }
 
-  const codexStarted = performance.now();
-  const execution = spawnSync('codex', codexArgs, {
+  const agentStarted = performance.now();
+  const execution = spawnSync(agentCommand, agentArgs, {
     cwd: testDir,
     encoding: 'utf8',
     timeout: timeoutMs,
     maxBuffer: 20 * 1024 * 1024,
   });
-  const codexMs = performance.now() - codexStarted;
+  const agentMs = performance.now() - agentStarted;
   const trace = execution.stdout ?? '';
+  let response = trace;
+  try {
+    const envelope = JSON.parse(trace);
+    response = options.agent === 'codex' ? (readFileSync(responsePath, 'utf8') || '') : (envelope.result ?? envelope.response ?? trace);
+    if (options.agent === 'antigravity' && envelope.status && envelope.status !== 'SUCCESS') throw new Error(envelope.error || `Antigravity status: ${envelope.status}`);
+  } catch (error) {
+    if (options.agent !== 'codex' && trace.trim().startsWith('{')) throw new Error(`Could not read ${options.agent} JSON response: ${error.message}`);
+  }
+  if (options.agent === 'codex') {
+    try { response = readFileSync(responsePath, 'utf8'); } catch { response = ''; }
+  }
+  else if (!testCase.script) writeFileSync(responsePath, response);
   const result = {
     skill: testCase.skill,
     mode: testCase.script ? 'file-script' : 'inline-direct',
     status: 'failed',
     installMs: Math.round(installMs),
-    codexMs: Math.round(codexMs),
-    toolMetrics: summarizeTrace(trace, testCase.script),
+    agentMs: Math.round(agentMs),
+    ...(options.agent === 'codex' ? { toolMetrics: summarizeTrace(trace, testCase.script) } : {}),
   };
-  writeFileSync(join(testDir, 'codex-events.jsonl'), execution.stdout ?? '');
-  writeFileSync(join(testDir, 'codex-stderr.log'), execution.stderr ?? '');
+  writeFileSync(join(testDir, `${options.agent}-stdout.log`), execution.stdout ?? '');
+  writeFileSync(join(testDir, `${options.agent}-stderr.log`), execution.stderr ?? '');
 
   try {
     if (execution.error) throw execution.error;
-    if (execution.status !== 0) throw new Error(`codex exec exited with ${execution.status}: ${(execution.stderr ?? '').trim()}`);
+    if (execution.status !== 0) throw new Error(`${options.agent} exited with ${execution.status}: ${(execution.stderr ?? '').trim()}`);
     testCase.verify(testDir);
-    if (testCase.script && !trace.includes(`${testCase.script}.mjs`)) {
-      console.warn(`WARN ${testCase.skill}: output passed, but the JSON trace did not show ${testCase.script}.mjs; inspect its artifacts.`);
-    }
+    if (options.agent === 'codex' && testCase.script && !trace.includes(`${testCase.script}.mjs`)) console.warn(`WARN ${testCase.skill}: output passed, but the JSON trace did not show ${testCase.script}.mjs.`);
     result.status = 'passed';
-    console.log(`PASS ${testCase.skill} (Codex ${(codexMs / 1000).toFixed(2)}s; install ${(installMs / 1000).toFixed(2)}s)`);
+    console.log(`PASS ${testCase.skill} (${options.agent} ${(agentMs / 1000).toFixed(2)}s; install ${(installMs / 1000).toFixed(2)}s)`);
   } catch (error) {
-    failures.push(`${testCase.skill}: ${error.message} (Codex ${(codexMs / 1000).toFixed(2)}s)`);
-    result.failureType = execution.error?.code ?? (execution.status !== 0 ? 'codex-exit' : 'verification-failed');
-    console.error(`FAIL ${testCase.skill}: ${error.message} (Codex ${(codexMs / 1000).toFixed(2)}s)`);
+    failures.push(`${testCase.skill}: ${error.message} (${options.agent} ${(agentMs / 1000).toFixed(2)}s)`);
+    result.failureType = execution.error?.code ?? (execution.status !== 0 ? `${options.agent}-exit` : 'verification-failed');
+    console.error(`FAIL ${testCase.skill}: ${error.message} (${options.agent} ${(agentMs / 1000).toFixed(2)}s)`);
   }
   caseResults.push(result);
 }
 
 console.log(`\n${selectedTests.length - failures.length}/${selectedTests.length} skill prompt checks passed.`);
-const measuredDurations = caseResults.filter(({ codexMs }) => Number.isFinite(codexMs)).map(({ codexMs }) => codexMs);
+const measuredDurations = caseResults.filter(({ agentMs }) => Number.isFinite(agentMs)).map(({ agentMs }) => agentMs);
 if (measuredDurations.length) {
   const durations = [...measuredDurations].sort((a, b) => a - b);
   const middle = Math.floor(durations.length / 2);
   const median = durations.length % 2 ? durations[middle] : (durations[middle - 1] + durations[middle]) / 2;
   const average = durations.reduce((sum, duration) => sum + duration, 0) / durations.length;
-  console.log(`Codex latency: average ${(average / 1000).toFixed(2)}s; median ${(median / 1000).toFixed(2)}s; min ${(durations[0] / 1000).toFixed(2)}s; max ${(durations.at(-1) / 1000).toFixed(2)}s.`);
+  console.log(`${options.agent} latency: average ${(average / 1000).toFixed(2)}s; median ${(median / 1000).toFixed(2)}s; min ${(durations[0] / 1000).toFixed(2)}s; max ${(durations.at(-1) / 1000).toFixed(2)}s.`);
 }
 const resultsPath = join(repoRoot, 'evals', 'results.jsonl');
 mkdirSync(dirname(resultsPath), { recursive: true });
@@ -302,12 +320,13 @@ const revision = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encodi
 const dirtyState = spawnSync('git', ['status', '--porcelain'], { cwd: repoRoot, encoding: 'utf8' });
 const resultRecord = {
   schemaVersion: 1,
-  benchmarkKind: 'codex-skill',
+  benchmarkKind: 'agent-skill',
+  agent: options.agent,
   runStartedAt: runStartedAt.toISOString(),
   completedAt: new Date().toISOString(),
   totalMs: Math.round(performance.now() - runStartedMs),
-  codexVersion: codexVersion.stdout.trim(),
-  model: process.env.CODEX_SKILL_TEST_MODEL || 'configured-default',
+  agentVersion: agentVersion.stdout.trim(),
+  model: selectedModel || 'configured-default',
   gitRevision: revision.status === 0 ? revision.stdout.trim() : null,
   workingTreeDirty: dirtyState.status === 0 ? Boolean(dirtyState.stdout.trim()) : null,
   skills: [...new Set(selectedTests.map(({ skill }) => skill))],
@@ -316,7 +335,7 @@ const resultRecord = {
     total: selectedTests.length,
     passed: selectedTests.length - failures.length,
     failed: failures.length,
-    codexLatencyAverageMs: measuredDurations.length ? Math.round(measuredDurations.reduce((sum, duration) => sum + duration, 0) / measuredDurations.length) : null,
+    agentLatencyAverageMs: measuredDurations.length ? Math.round(measuredDurations.reduce((sum, duration) => sum + duration, 0) / measuredDurations.length) : null,
   },
 };
 appendFileSync(resultsPath, `${JSON.stringify(resultRecord)}\n`, { encoding: 'utf8' });
