@@ -2,9 +2,10 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = resolve(process.env.CODERCONSOLE_SKILLS_REPO || resolve(dirname(fileURLToPath(import.meta.url)), '..'));
@@ -16,6 +17,11 @@ const tests = [
     files: { 'input.txt': 'sanity check' },
     prompt: 'Encode input.txt to encoded.b64 using the bundled script. Keep the payload out of your response.',
     verify: (dir) => assert.equal(read(dir, 'encoded.b64'), 'c2FuaXR5IGNoZWNr'),
+  },
+  {
+    skill: 'coderconsole-base64', script: null,
+    prompt: 'Encode the inline text coderconsole to Base64. Return only the encoded value.',
+    verify: (dir) => assert.match(read(dir, 'codex-response.txt'), /Y29kZXJjb25zb2xl/),
   },
   {
     skill: 'coderconsole-color', script: 'color', output: 'color.txt',
@@ -138,6 +144,30 @@ function read(directory, name) {
   return readFileSync(join(directory, name), 'utf8');
 }
 
+function summarizeTrace(trace, script) {
+  const commands = [];
+  for (const line of trace.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    try {
+      const record = JSON.parse(line);
+      const event = record.event ?? record;
+      const item = event.item;
+      if (event.type === 'item.completed' && item?.type === 'command_execution') commands.push(item);
+    } catch {
+      // Ignore non-JSON lines from Codex.
+    }
+  }
+  return {
+    commandCount: commands.length,
+    failedCommandCount: commands.filter(({ status, exit_code }) => status === 'failed' || (Number.isInteger(exit_code) && exit_code !== 0)).length,
+    helpCommandCount: commands.filter(({ command = '' }) => /\s--help(?:\s|$)/.test(command)).length,
+    skillInspectionCount: commands.filter(({ command = '' }) => /\.agents\/skills\/[^\s]+\/SKILL\.md/.test(command)).length,
+    runtimeInspectionCount: commands.filter(({ command = '' }) => /_runtime\/runner\.mjs/.test(command)).length,
+    gitCommandCount: commands.filter(({ command = '' }) => /\bgit\s+(?:status|diff|log|rev-parse)\b/.test(command)).length,
+    bundledScriptCommandCount: script ? commands.filter(({ command = '' }) => command.includes(`${script}.mjs`)).length : 0,
+  };
+}
+
 function parseArgs(args) {
   const result = { skill: null, list: false };
   for (let index = 0; index < args.length; index += 1) {
@@ -151,7 +181,7 @@ function parseArgs(args) {
 
 function usage() {
   console.log('Usage: node scripts/test-codex-skills.mjs [--list] [--skill <skill-id>]');
-  console.log('Runs one Codex prompt per selected skill and verifies its output in an isolated temporary project.');
+  console.log('Runs one Codex prompt per selected skill, verifies output, reports latency, and appends a record to evals/results.jsonl.');
 }
 
 const options = parseArgs(process.argv.slice(2));
@@ -179,6 +209,9 @@ if (codexVersion.error || codexVersion.status !== 0) {
 
 const runRoot = mkdtempSync(join(tmpdir(), 'coderconsole-codex-skills-'));
 const failures = [];
+const caseResults = [];
+const runStartedAt = new Date();
+const runStartedMs = performance.now();
 const timeoutMs = Number(process.env.CODEX_SKILL_TEST_TIMEOUT_MS || 180000);
 if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1000) throw new Error('CODEX_SKILL_TEST_TIMEOUT_MS must be an integer of at least 1000.');
 
@@ -186,37 +219,54 @@ console.log(`Codex ${codexVersion.stdout.trim()}`);
 console.log(`Running ${selectedTests.length} prompt(s); this uses your configured Codex account and model.`);
 console.log(`Artifacts and traces will be kept in ${runRoot}`);
 
-for (const testCase of selectedTests) {
-  const testDir = join(runRoot, testCase.skill);
+for (const [testIndex, testCase] of selectedTests.entries()) {
+  const testDir = join(runRoot, `${testCase.skill}-${testIndex + 1}`);
   mkdirSync(testDir);
   for (const [name, content] of Object.entries(testCase.files ?? {})) writeFileSync(join(testDir, name), content);
 
   console.log(`RUN  ${testCase.skill}`);
+  const installStarted = performance.now();
   const install = spawnSync('sh', [installerPath, '--agent', 'codex', '--scope', 'project', '--skill', testCase.skill], {
     cwd: testDir,
     encoding: 'utf8',
     timeout: 30000,
   });
+  const installMs = performance.now() - installStarted;
   if (install.error || install.status !== 0) {
     failures.push(`${testCase.skill}: local skill install failed: ${install.stderr || install.error?.message || install.status}`);
-    console.error(`FAIL ${testCase.skill}: local skill install failed`);
+    console.error(`FAIL ${testCase.skill}: local skill install failed (installer ${(installMs / 1000).toFixed(2)}s)`);
+    caseResults.push({ skill: testCase.skill, mode: testCase.script ? 'file-script' : 'inline-direct', status: 'install-failed', installMs: Math.round(installMs), codexMs: null });
     continue;
   }
 
   const responsePath = join(testDir, 'codex-response.txt');
-  const prompt = `Use $${testCase.skill}. ${testCase.prompt} Execute the skill's bundled script; do not merely describe the steps. Write only inside this temporary project.`;
+  const executionInstruction = testCase.script
+    ? "Run the documented command exactly once; do not inspect skill or runtime source, run --help, use git, or inspect the generated output in this temporary project. The test harness verifies the output. If the command fails, stop and report the error. Write only inside this temporary project."
+    : 'Answer directly; do not invoke a shell or create files.';
+  const prompt = `Use $${testCase.skill}. ${testCase.prompt} ${executionInstruction}`;
   const codexArgs = [
     'exec', '--ephemeral', '--skip-git-repo-check', '--sandbox', 'workspace-write',
     '--cd', testDir, '--output-last-message', responsePath, '--json', prompt,
   ];
   if (process.env.CODEX_SKILL_TEST_MODEL) codexArgs.splice(1, 0, '--model', process.env.CODEX_SKILL_TEST_MODEL);
 
+  const codexStarted = performance.now();
   const execution = spawnSync('codex', codexArgs, {
     cwd: testDir,
     encoding: 'utf8',
     timeout: timeoutMs,
     maxBuffer: 20 * 1024 * 1024,
   });
+  const codexMs = performance.now() - codexStarted;
+  const trace = execution.stdout ?? '';
+  const result = {
+    skill: testCase.skill,
+    mode: testCase.script ? 'file-script' : 'inline-direct',
+    status: 'failed',
+    installMs: Math.round(installMs),
+    codexMs: Math.round(codexMs),
+    toolMetrics: summarizeTrace(trace, testCase.script),
+  };
   writeFileSync(join(testDir, 'codex-events.jsonl'), execution.stdout ?? '');
   writeFileSync(join(testDir, 'codex-stderr.log'), execution.stderr ?? '');
 
@@ -224,18 +274,53 @@ for (const testCase of selectedTests) {
     if (execution.error) throw execution.error;
     if (execution.status !== 0) throw new Error(`codex exec exited with ${execution.status}: ${(execution.stderr ?? '').trim()}`);
     testCase.verify(testDir);
-    const trace = execution.stdout ?? '';
-    if (!trace.includes(`${testCase.script}.mjs`)) {
+    if (testCase.script && !trace.includes(`${testCase.script}.mjs`)) {
       console.warn(`WARN ${testCase.skill}: output passed, but the JSON trace did not show ${testCase.script}.mjs; inspect its artifacts.`);
     }
-    console.log(`PASS ${testCase.skill}`);
+    result.status = 'passed';
+    console.log(`PASS ${testCase.skill} (Codex ${(codexMs / 1000).toFixed(2)}s; install ${(installMs / 1000).toFixed(2)}s)`);
   } catch (error) {
-    failures.push(`${testCase.skill}: ${error.message}`);
-    console.error(`FAIL ${testCase.skill}: ${error.message}`);
+    failures.push(`${testCase.skill}: ${error.message} (Codex ${(codexMs / 1000).toFixed(2)}s)`);
+    result.failureType = execution.error?.code ?? (execution.status !== 0 ? 'codex-exit' : 'verification-failed');
+    console.error(`FAIL ${testCase.skill}: ${error.message} (Codex ${(codexMs / 1000).toFixed(2)}s)`);
   }
+  caseResults.push(result);
 }
 
 console.log(`\n${selectedTests.length - failures.length}/${selectedTests.length} skill prompt checks passed.`);
+const measuredDurations = caseResults.filter(({ codexMs }) => Number.isFinite(codexMs)).map(({ codexMs }) => codexMs);
+if (measuredDurations.length) {
+  const durations = [...measuredDurations].sort((a, b) => a - b);
+  const middle = Math.floor(durations.length / 2);
+  const median = durations.length % 2 ? durations[middle] : (durations[middle - 1] + durations[middle]) / 2;
+  const average = durations.reduce((sum, duration) => sum + duration, 0) / durations.length;
+  console.log(`Codex latency: average ${(average / 1000).toFixed(2)}s; median ${(median / 1000).toFixed(2)}s; min ${(durations[0] / 1000).toFixed(2)}s; max ${(durations.at(-1) / 1000).toFixed(2)}s.`);
+}
+const resultsPath = join(repoRoot, 'evals', 'results.jsonl');
+mkdirSync(dirname(resultsPath), { recursive: true });
+const revision = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8' });
+const dirtyState = spawnSync('git', ['status', '--porcelain'], { cwd: repoRoot, encoding: 'utf8' });
+const resultRecord = {
+  schemaVersion: 1,
+  benchmarkKind: 'codex-skill',
+  runStartedAt: runStartedAt.toISOString(),
+  completedAt: new Date().toISOString(),
+  totalMs: Math.round(performance.now() - runStartedMs),
+  codexVersion: codexVersion.stdout.trim(),
+  model: process.env.CODEX_SKILL_TEST_MODEL || 'configured-default',
+  gitRevision: revision.status === 0 ? revision.stdout.trim() : null,
+  workingTreeDirty: dirtyState.status === 0 ? Boolean(dirtyState.stdout.trim()) : null,
+  skills: [...new Set(selectedTests.map(({ skill }) => skill))],
+  results: caseResults,
+  summary: {
+    total: selectedTests.length,
+    passed: selectedTests.length - failures.length,
+    failed: failures.length,
+    codexLatencyAverageMs: measuredDurations.length ? Math.round(measuredDurations.reduce((sum, duration) => sum + duration, 0) / measuredDurations.length) : null,
+  },
+};
+appendFileSync(resultsPath, `${JSON.stringify(resultRecord)}\n`, { encoding: 'utf8' });
+console.log(`Saved structured run results to ${resultsPath}`);
 console.log(`Review prompts' results and event traces under ${runRoot}`);
 if (failures.length) {
   failures.forEach((failure) => console.error(`- ${failure}`));
